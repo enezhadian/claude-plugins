@@ -1,0 +1,13 @@
+{
+  "name": "enezhadian",
+  "owner": {
+    "name": "enezhadian"
+  },
+  "plugins": [
+    {
+      "name": "do",
+      "source": "./plugins/do",
+      "description": "Plan, review, implement and consolidate changes with Markdown plans and docs. Review Markdown files in the browser with comments that Claude acts on."
+    }
+  ]
+}

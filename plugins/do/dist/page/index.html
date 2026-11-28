@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Review</title>
+    <link rel="stylesheet" href="assets/main.css" />
+    <script type="module" src="assets/main.js"></script>
+  </head>
+  <body>
+    <div id="top" class="top">
+      <header class="topbar">
+        <div class="topbar-title">
+          <span class="brand">Review</span>
+          <span id="plan-name" class="plan-name"></span>
+        </div>
+        <div class="topbar-changes">
+          <span id="change-nav" class="change-nav" hidden>
+            <button id="prev-change" type="button" aria-label="Previous change">Previous change</button>
+            <span id="change-count" class="change-count"></span>
+            <button id="next-change" type="button" aria-label="Next change">Next change</button>
+          </span>
+        </div>
+        <div class="topbar-actions">
+          <button id="approve-file" class="approve-button" type="button" hidden disabled>Approve</button>
+          <button id="close-review" type="button" disabled>Close</button>
+          <button id="submit" class="primary" type="button" disabled>Submit</button>
+        </div>
+      </header>
+
+      <div id="changed-banner" class="banner banner-alert" role="alert" hidden>
+        <span id="changed-text">This file or its comments changed on disk. Reload to see the new version. Your saved comments stay.</span>
+        <button id="reload" class="primary" type="button">Reload</button>
+      </div>
+
+      <div id="lost-banner" class="banner" role="alert" hidden>
+        <span>
+          The connection to the review server is lost. Changes are blocked. If the connection does not come back, the
+          review has ended: run <code>/do:review</code> again in Claude Code. Your saved comments stay.
+        </span>
+      </div>
+
+      <div id="view-only-banner" class="banner banner-info" hidden>
+        <span id="view-only-text"></span>
+      </div>
+
+      <div id="banner" class="banner" role="alert" hidden>
+        <span id="banner-text"></span>
+        <button id="banner-close" type="button" aria-label="Close">×</button>
+      </div>
+    </div>
+
+    <main id="layout" class="layout">
+      <nav id="files" class="files" aria-label="Files" hidden></nav>
+      <article id="plan" class="markdown-body" aria-busy="true">
+        <p class="loading">Loading…</p>
+      </article>
+      <aside id="sidebar" class="sidebar" aria-label="Comments">
+        <section id="new-comment" class="card new-comment" hidden>
+          <blockquote id="new-comment-quote" class="quote"></blockquote>
+          <textarea id="new-comment-body" rows="4" placeholder="Write a comment (Markdown)"></textarea>
+          <div class="actions">
+            <button id="new-comment-cancel" type="button">Cancel</button>
+            <button id="new-comment-save" class="primary" type="button">Comment</button>
+          </div>
+        </section>
+        <section>
+          <h2 class="sidebar-heading">Comments</h2>
+          <p id="threads-empty" class="hint">Select text, or click a diagram element, to add a comment.</p>
+          <div id="threads" class="thread-list"></div>
+        </section>
+        <section id="detached-section" hidden>
+          <h2 class="sidebar-heading">Detached comments</h2>
+          <p class="hint">The text of these comments is no longer in the file.</p>
+          <div id="detached" class="thread-list"></div>
+        </section>
+      </aside>
+    </main>
+
+    <button id="comment-button" class="comment-button primary" type="button" hidden>Comment</button>
+
+    <div id="submit-dialog" class="overlay" role="dialog" aria-modal="true" aria-labelledby="submit-title" hidden>
+      <div class="overlay-box submit-box">
+        <h2 id="submit-title">Submit</h2>
+        <p id="submit-summary"></p>
+        <textarea id="submit-comment" rows="4" placeholder="Comment on the whole review (optional, Markdown)"></textarea>
+        <div class="actions">
+          <button id="submit-cancel" type="button">Cancel</button>
+          <button id="submit-discuss" type="button" hidden>Continue in Claude Code</button>
+          <button id="submit-implement" class="primary" type="button" hidden>Implement now</button>
+          <button id="submit-confirm" class="primary" type="button">Submit</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="done" class="overlay" hidden>
+      <div class="overlay-box done-box">
+        <h2 id="done-title">Review submitted</h2>
+        <p id="done-text"></p>
+        <p>Go back to Claude Code.</p>
+        <button id="close-tab" class="primary" type="button">Close tab</button>
+        <p id="close-tab-hint" class="hint close-tab-hint" hidden>
+          Your browser does not let the page close this tab. Close it by hand.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
