@@ -82,7 +82,9 @@ export function setStatus(filePath: string, status: Status, content?: string): v
   const markdown = content ?? fs.readFileSync(filePath, "utf8");
   updateCommentFile(filePath, (file) => {
     const locked = file.lockedMarkdown ?? file.implementedMarkdown ?? null;
-    if (status === "in-review" && file.status === "implementing") file.implementationStarted = true;
+    if (status === "in-review" && (file.status === "implementing" || file.status === "implemented")) {
+      file.implementationStarted = true; // Pivot (WF-28): the code stays.
+    }
     if (status === "implemented") delete file.implementationStarted;
     file.status = status;
     file.statusContentSha256 = status === "in-review" ? null : contentVersion(markdown);

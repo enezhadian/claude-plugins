@@ -20516,7 +20516,7 @@ var BlockVersionSchema = external_exports.object({
   endLine: external_exports.int().min(1),
   recordedAt: isoTimestamp
 }).strict();
-var QuickChangeSchema = external_exports.object({ description: nonBlankText, createdAt: isoTimestamp }).strict();
+var TweakSchema = external_exports.object({ description: nonBlankText, createdAt: isoTimestamp }).strict();
 var SnapshotSchema = external_exports.object({
   markdown: external_exports.string(),
   version: external_exports.string().regex(/^[0-9a-f]{64}$/),
@@ -20548,10 +20548,12 @@ var CommentFileSchema = external_exports.object({
   statusChangedAt: isoTimestamp.nullable().optional(),
   /** Plan content when the plan became `implementing` (locked plan). */
   lockedMarkdown: external_exports.string().nullable().optional(),
-  /** True after a pivot: the plan went from `implementing` back to `in-review`, and its code stays. Absent: false. */
+  /** True after a pivot: the plan went from `implementing` or `implemented` back to `in-review`, and its code stays. Absent: false. */
   implementationStarted: external_exports.boolean().optional(),
-  /** Quick changes made while the plan was `implemented`, for its consolidation. Absent: none. */
-  quickChanges: external_exports.array(QuickChangeSchema).optional(),
+  /** Tweaks made while the plan was `implemented`, for its consolidation. Kept after a pivot. Absent: none. */
+  tweaks: external_exports.array(TweakSchema).optional(),
+  /** Deprecated: replaced by `tweaks`. The store moves the records at the next write. */
+  quickChanges: external_exports.array(TweakSchema).optional(),
   /** Deprecated: replaced by `lockedMarkdown`. The store moves the value at the next write. */
   implementedMarkdown: external_exports.string().nullable().optional()
 }).strict().refine((f) => new Set(f.threads.map((t) => t.id)).size === f.threads.length, {
@@ -20761,6 +20763,10 @@ function update(planPath, mutate) {
     if (file2.lockedMarkdown == null && file2.implementedMarkdown !== null) file2.lockedMarkdown = file2.implementedMarkdown;
     delete file2.implementedMarkdown;
   }
+  if (file2.quickChanges !== void 0) {
+    file2.tweaks = [...file2.tweaks ?? [], ...file2.quickChanges];
+    delete file2.quickChanges;
+  }
   if (!isPlanPath(planPath)) removeStatusFields(file2);
   storeStatusChange(planPath, file2);
   writeAtomically(filePath, file2);
@@ -20776,6 +20782,7 @@ function removeStatusFields(file2) {
   delete file2.statusChangedAt;
   delete file2.lockedMarkdown;
   delete file2.implementationStarted;
+  delete file2.tweaks;
   delete file2.quickChanges;
 }
 function storeStatusChange(planPath, file2) {
@@ -20886,7 +20893,9 @@ function setStatus(filePath, status, content) {
   const markdown = content ?? fs8.readFileSync(filePath, "utf8");
   updateCommentFile(filePath, (file2) => {
     const locked = file2.lockedMarkdown ?? file2.implementedMarkdown ?? null;
-    if (status === "in-review" && file2.status === "implementing") file2.implementationStarted = true;
+    if (status === "in-review" && (file2.status === "implementing" || file2.status === "implemented")) {
+      file2.implementationStarted = true;
+    }
     if (status === "implemented") delete file2.implementationStarted;
     file2.status = status;
     file2.statusContentSha256 = status === "in-review" ? null : contentVersion(markdown);
@@ -21567,18 +21576,21 @@ function planArg(projectDir, arg) {
   return planPath;
 }
 var ALLOWED_CHANGES = {
-  implementing: "approved",
-  implemented: "implementing",
-  "in-review": "implementing"
+  implementing: ["approved"],
+  implemented: ["implementing"],
+  // Pivot (WF-28, WF-45): from an implementing or an implemented plan.
+  "in-review": ["implementing", "implemented"]
 };
 function runStatus(projectDir, arg, set2) {
   assertLockedIntact(projectDir);
   const planPath = planArg(projectDir, arg);
   if (set2 !== void 0) {
-    const from = ALLOWED_CHANGES[set2];
-    if (!from) fail(`Only "implementing", "implemented" or "in-review" can be set here, not "${set2}".`);
+    const from = ALLOWED_CHANGES[set2] ?? fail(`Only "implementing", "implemented" or "in-review" can be set here, not "${set2}".`);
     const current = effectiveStatus(planPath);
-    if (current !== from) fail(`The plan is ${current}, not ${from}. It cannot become ${set2}.`);
+    if (!from.includes(current)) fail(`The plan is ${current}, not ${from.join(" or ")}. It cannot become ${set2}.`);
+    if (set2 === "in-review" && tweakInProgress(projectDir)) {
+      fail("A tweak is in progress. End it first with: do tweak end <plan>, or do tweak end --abort.");
+    }
     if (set2 === "implementing") {
       assertGateOpen(projectDir);
       const others = plansWithImplementationWork(projectDir).filter((p) => p !== planPath);
@@ -21615,18 +21627,30 @@ function runArchive(projectDir, arg) {
   fs10.rmSync(commentFilePathFor(planPath), { force: true });
   return path7.relative(projectDir, target);
 }
-function quickChangeMarkerPath(projectDir) {
+function tweakMarkerPath(projectDir) {
+  useProjectDirectory(projectDir);
+  return path7.join(dataDirectory(), "tweak.json");
+}
+function oldTweakMarkerPath(projectDir) {
   useProjectDirectory(projectDir);
   return path7.join(dataDirectory(), "quick-change.json");
 }
-function quickChangeInProgress(projectDir) {
-  return fs10.existsSync(quickChangeMarkerPath(projectDir));
+function tweakInProgress(projectDir) {
+  return fs10.existsSync(tweakMarkerPath(projectDir)) || fs10.existsSync(oldTweakMarkerPath(projectDir));
 }
-function runQuickStart(projectDir, now = /* @__PURE__ */ new Date()) {
+function takeOverOldMarker(projectDir) {
+  const old = oldTweakMarkerPath(projectDir);
+  const marker = tweakMarkerPath(projectDir);
+  if (!fs10.existsSync(old)) return;
+  if (fs10.existsSync(marker)) fs10.rmSync(old, { force: true });
+  else fs10.renameSync(old, marker);
+}
+function runTweakStart(projectDir, now = /* @__PURE__ */ new Date()) {
   assertLockedIntact(projectDir);
+  takeOverOldMarker(projectDir);
   const implemented = implementedPlans(projectDir).map((p) => path7.relative(projectDir, p));
   if (implemented.length === 0) return { marker: false, implementedPlans: [] };
-  const marker = quickChangeMarkerPath(projectDir);
+  const marker = tweakMarkerPath(projectDir);
   const created = !fs10.existsSync(dataDirectory());
   fs10.mkdirSync(dataDirectory(), { recursive: true });
   if (created) ensureGitignore(projectDir);
@@ -21634,26 +21658,28 @@ function runQuickStart(projectDir, now = /* @__PURE__ */ new Date()) {
     fs10.writeFileSync(marker, `${JSON.stringify({ startedAt: now.toISOString() }, null, 2)}
 `, { flag: "wx" });
   } catch {
-    fail("A quick change is in progress. End it with: do quick end <plan>, or do quick end --abort.");
+    fail("A tweak is in progress. End it with: do tweak end <plan>, or do tweak end --abort.");
   }
   return { marker: true, implementedPlans: implemented };
 }
-function runQuickEnd(projectDir, args, description, now = /* @__PURE__ */ new Date()) {
-  const marker = quickChangeMarkerPath(projectDir);
+function runTweakEnd(projectDir, args, description, now = /* @__PURE__ */ new Date()) {
+  takeOverOldMarker(projectDir);
+  const marker = tweakMarkerPath(projectDir);
   if (args.length === 1 && args[0] === "--abort") {
     fs10.rmSync(marker, { force: true });
-    return "The quick change marker is deleted. No record was added.";
+    return "The tweak marker is deleted. No record was added.";
   }
   if (args.length !== 1) fail("Give one plan path, or --abort.");
   assertLockedIntact(projectDir);
   const planPath = planArg(projectDir, args[0]);
-  if (effectiveStatus(planPath) !== "implemented") fail("A quick change record goes only on an implemented plan.");
-  if (description.trim() === "") fail("Give the description of the quick change on stdin.");
+  if (effectiveStatus(planPath) !== "implemented") fail("A tweak record goes only on an implemented plan.");
+  if (description.trim() === "") fail("Give the description of the tweak on stdin.");
   updateCommentFile(planPath, (file2) => {
-    file2.quickChanges = [...file2.quickChanges ?? [], { description: description.trim(), createdAt: now.toISOString() }];
+    file2.tweaks = [...file2.tweaks ?? [], ...file2.quickChanges ?? [], { description: description.trim(), createdAt: now.toISOString() }];
+    delete file2.quickChanges;
   });
   fs10.rmSync(marker, { force: true });
-  return `The quick change is recorded on ${path7.relative(projectDir, planPath)}.`;
+  return `The tweak is recorded on ${path7.relative(projectDir, planPath)}.`;
 }
 function hookProjectDir(input2) {
   return process.env.CLAUDE_PROJECT_DIR || input2.cwd || process.cwd();
@@ -21671,15 +21697,15 @@ function preToolUseBlock(input2, projectDir = hookProjectDir(input2)) {
   }
   const implemented = implementedPlans(projectDir);
   if (lockedPlans(projectDir).includes(target)) {
-    return `do: ${path7.relative(projectDir, target)} is locked (${readCommentFileOrEmpty(target).status}). Locked plans never change. To change an implementing plan (pivot), run do status <plan> in-review first.`;
+    return `do: ${path7.relative(projectDir, target)} is locked (${readCommentFileOrEmpty(target).status}). Locked plans never change. To change it, start a pivot with /do:pivot <plan>.`;
   }
   if (isPlan(projectDir, target) && !fs10.existsSync(target)) {
     return "do: new plan files are created only with /do:plan <description>, so that the name follows the naming rule.";
   }
   const { docs, plans } = workflowDirs(projectDir);
   const openArea = isInside(docs, target) || isInside(plans, target);
-  if (implemented.length > 0 && !openArea && !quickChangeInProgress(projectDir)) {
-    return `do: these plans are implemented but not consolidated: ${names(projectDir, implemented)}. Until /do:consolidate is done, only files in docs/ and plans/ can change, except during /do:quick. Tell the user about this.`;
+  if (implemented.length > 0 && !openArea && !tweakInProgress(projectDir)) {
+    return `do: these plans are implemented but not consolidated: ${names(projectDir, implemented)}. Until /do:consolidate is done, only files in docs/ and plans/ can change, except during /do:tweak. Tell the user about this: a small fix of the implementation can use /do:tweak, and /do:pivot <plan> revisits the plan.`;
   }
   return null;
 }
@@ -21689,12 +21715,12 @@ function userPromptContext(projectDir) {
   const implemented = implementedPlans(projectDir);
   if (implemented.length > 0) {
     parts.push(
-      `do: these plans are implemented but not consolidated: ${names(projectDir, implemented)}. Before you implement anything else or build a spike, with or without \`do\` slash commands, tell the user that the consolidation is not done, and suggest /do:consolidate <plan>. A small change can use /do:quick. Plans can be created, changed and reviewed at all times.`
+      `do: these plans are implemented but not consolidated: ${names(projectDir, implemented)}. Before you implement anything else or build a spike, with or without \`do\` slash commands, tell the user that the consolidation is not done, and suggest /do:consolidate <plan>. A small fix of the implementation can use /do:tweak, and /do:pivot <plan> revisits the plan if it was not good enough. Plans can be created, changed and reviewed at all times.`
     );
   }
-  if (quickChangeInProgress(projectDir)) {
+  if (tweakInProgress(projectDir)) {
     parts.push(
-      "do: a quick change is in progress (/do:quick), so the consolidation gate is open for file edits. When it is done, run do quick end <plan> with its description on stdin; to cancel it, run do quick end --abort."
+      "do: a tweak is in progress (/do:tweak), so the consolidation gate is open for file edits. When it is done, run do tweak end <plan> with its description on stdin; to cancel it, run do tweak end --abort."
     );
   }
   return parts.length > 0 ? parts.join("\n") : null;
@@ -21732,12 +21758,13 @@ var USAGE = [
   "  do plan <name>                      Create a plan file plans/<timestamp>-<name>.md.",
   "  do spike                            Check that a spike can start now. Creates no file.",
   "  do status <plan> [<status>]         Print the plan status, or set it: implementing (from approved),",
-  "                                      implemented or in-review (both from implementing).",
+  "                                      implemented (from implementing), or in-review (pivot, from implementing",
+  "                                      or implemented).",
   "  do restore <plan>                   Write the stored content back to a changed locked plan.",
   "  do archive <plan>                   Move a consolidated plan to plans-archive/.",
-  "  do quick start                      Start a quick change. With an implemented plan, creates the marker",
+  "  do tweak start                      Start a tweak. With an implemented plan, creates the marker",
   "                                      that opens the gate. Prints {marker, implementedPlans} as JSON.",
-  "  do quick end <plan> | --abort       End the quick change: record it on the plan (description on stdin),",
+  "  do tweak end <plan> | --abort       End the tweak: record it on the plan (description on stdin),",
   "                                      or delete the marker with no record.",
   "  do hook pre-tool-use|user-prompt    Claude Code hooks. Read the hook input on stdin.",
   "  do reply <file.md> <thread-id> [--blocks <ranges>]",
@@ -21868,21 +21895,21 @@ ${USAGE}`);
       runSpikeCheck(process.cwd());
       process.stdout.write("A spike can start.\n");
       return;
-    case "quick": {
+    case "tweak": {
       const [sub, ...rest] = args;
       if (sub === "start" && rest.length === 0) {
-        process.stdout.write(`${JSON.stringify(runQuickStart(process.cwd()))}
+        process.stdout.write(`${JSON.stringify(runTweakStart(process.cwd()))}
 `);
         return;
       }
       if (sub === "end") {
         const abort = rest.length === 1 && rest[0] === "--abort";
         const description = abort || process.stdin.isTTY ? "" : fs11.readFileSync(0, "utf8");
-        process.stdout.write(`${runQuickEnd(process.cwd(), rest, description)}
+        process.stdout.write(`${runTweakEnd(process.cwd(), rest, description)}
 `);
         return;
       }
-      throw new CliError(`Usage: do quick start | do quick end <plan> | do quick end --abort
+      throw new CliError(`Usage: do tweak start | do tweak end <plan> | do tweak end --abort
 ${USAGE}`);
     }
     case "status":

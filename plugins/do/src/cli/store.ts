@@ -251,6 +251,11 @@ function update<T>(planPath: string, mutate: (file: CommentFile) => T): T {
     if (file.lockedMarkdown == null && file.implementedMarkdown !== null) file.lockedMarkdown = file.implementedMarkdown;
     delete file.implementedMarkdown;
   }
+  // `quickChanges` is replaced by `tweaks`; its records are appended to `tweaks`.
+  if (file.quickChanges !== undefined) {
+    file.tweaks = [...(file.tweaks ?? []), ...file.quickChanges];
+    delete file.quickChanges;
+  }
   if (!isPlanPath(planPath)) removeStatusFields(file);
   storeStatusChange(planPath, file);
   writeAtomically(filePath, file);
@@ -270,6 +275,7 @@ function removeStatusFields(file: CommentFile): void {
   delete file.statusChangedAt;
   delete file.lockedMarkdown;
   delete file.implementationStarted;
+  delete file.tweaks;
   delete file.quickChanges;
 }
 

@@ -7,7 +7,7 @@ import open from "open";
 import { isInside, listMarkdownFiles } from "./files.ts";
 import { startReviewServer } from "./server.ts";
 import { assertLockedIntact, isLockedStatus, isPlan } from "./status.ts";
-import { type InitProject, runArchive, runHook, runInit, runPlan, runQuickEnd, runQuickStart, runRestore, runSpikeCheck, runStatus } from "./workflow.ts";
+import { type InitProject, runArchive, runHook, runInit, runPlan, runTweakEnd, runTweakStart, runRestore, runSpikeCheck, runStatus } from "./workflow.ts";
 import {
   addMessage,
   blockLinksFor,
@@ -27,12 +27,13 @@ const USAGE = [
   "  do plan <name>                      Create a plan file plans/<timestamp>-<name>.md.",
   "  do spike                            Check that a spike can start now. Creates no file.",
   "  do status <plan> [<status>]         Print the plan status, or set it: implementing (from approved),",
-  "                                      implemented or in-review (both from implementing).",
+  "                                      implemented (from implementing), or in-review (pivot, from implementing",
+  "                                      or implemented).",
   "  do restore <plan>                   Write the stored content back to a changed locked plan.",
   "  do archive <plan>                   Move a consolidated plan to plans-archive/.",
-  "  do quick start                      Start a quick change. With an implemented plan, creates the marker",
+  "  do tweak start                      Start a tweak. With an implemented plan, creates the marker",
   "                                      that opens the gate. Prints {marker, implementedPlans} as JSON.",
-  "  do quick end <plan> | --abort       End the quick change: record it on the plan (description on stdin),",
+  "  do tweak end <plan> | --abort       End the tweak: record it on the plan (description on stdin),",
   "                                      or delete the marker with no record.",
   "  do hook pre-tool-use|user-prompt    Claude Code hooks. Read the hook input on stdin.",
   "  do reply <file.md> <thread-id> [--blocks <ranges>]",
@@ -160,19 +161,19 @@ export async function main(argv: readonly string[]): Promise<void> {
       runSpikeCheck(process.cwd());
       process.stdout.write("A spike can start.\n");
       return;
-    case "quick": {
+    case "tweak": {
       const [sub, ...rest] = args;
       if (sub === "start" && rest.length === 0) {
-        process.stdout.write(`${JSON.stringify(runQuickStart(process.cwd()))}\n`);
+        process.stdout.write(`${JSON.stringify(runTweakStart(process.cwd()))}\n`);
         return;
       }
       if (sub === "end") {
         const abort = rest.length === 1 && rest[0] === "--abort";
         const description = abort || process.stdin.isTTY ? "" : fs.readFileSync(0, "utf8");
-        process.stdout.write(`${runQuickEnd(process.cwd(), rest, description)}\n`);
+        process.stdout.write(`${runTweakEnd(process.cwd(), rest, description)}\n`);
         return;
       }
-      throw new CliError(`Usage: do quick start | do quick end <plan> | do quick end --abort\n${USAGE}`);
+      throw new CliError(`Usage: do tweak start | do tweak end <plan> | do tweak end --abort\n${USAGE}`);
     }
     case "status":
       process.stdout.write(`${JSON.stringify(runStatus(process.cwd(), args[0], args[1]))}\n`);

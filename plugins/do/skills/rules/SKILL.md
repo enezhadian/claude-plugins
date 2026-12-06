@@ -23,7 +23,7 @@ A rule in the project `CLAUDE.md` takes precedence over a rule here.
 ## Workflow
 
 1. A **plan** in `plans/` describes one change, as steps over the current state of the software.
-2. The plan is reviewed (`/do:review`), approved, and implemented (`/do:implement`). If the plan cannot be implemented as written, the implementation pivots: the plan goes back to review, the code stays.
+2. The plan is reviewed (`/do:review`), approved, and implemented (`/do:implement`). If the plan cannot be implemented as written, or the result shows that the plan was not good enough, the implementation pivots (`/do:pivot`): the plan goes back to review, the code stays.
 3. The change is consolidated into the **docs** in `docs/` (`/do:consolidate`), which describe the current state of the software.
 4. The final plan moves to `plans-archive/`, only as a record.
 

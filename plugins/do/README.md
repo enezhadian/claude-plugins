@@ -11,10 +11,10 @@ Plan files usually pile up in a project. Each plan describes a change to the cod
 
 1. **Plan.** Claude writes a plan for the change as a Markdown file in `plans/`. For a change that is easier to judge by trying it out (e.g. a user interface), Claude can first build a spike (a quick, rough version) and change it from feedback in the chat (`/do:spike`).
 2. **Review.** The plan opens in the web browser. Comments attach to selected text or to a part of a diagram, as in a document review tool. Claude changes the plan and replies to each comment. This repeats until the plan is correct and approved.
-3. **Implement.** Claude writes the code from the approved plan.
+3. **Implement.** Claude writes the code from the approved plan. You test the result. Claude makes small fixes in the chat (`/do:tweak`). If the plan was not good enough, Claude updates the plan for a new review and keeps the code (`/do:pivot`).
 4. **Update the docs.** Claude adds the change to the docs in `docs/`. The docs always describe the current state of the software. The plan moves to `plans-archive/` as a record.
 
-Each step is a slash command in Claude Code: `/do:plan`, `/do:review`, `/do:implement` and `/do:consolidate`. For a small change, `/do:quick` skips the plan and the browser review.
+Each step is a slash command in Claude Code: `/do:plan`, `/do:review`, `/do:implement` and `/do:consolidate`. For a small change, `/do:tweak` skips the plan and the browser review.
 
 ## Requirements
 

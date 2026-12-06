@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-The `do` CLI is the Node.js program of the plugin (`dist/do.js`). Its `review` subcommand serves the review page for a Markdown file or a directory through a local review server, pushes changes of the files on disk to the page, and gives the review result to Claude. Its `reply` subcommand adds Claude's replies with block links. Its workflow subcommands (`init`, `plan`, `spike`, `status`, `restore`, `archive`, `quick`, `hook`) are in [workflow.md](workflow.md). Domain concepts are in [OVERVIEW.md](OVERVIEW.md#3-domain-concepts).
+The `do` CLI is the Node.js program of the plugin (`dist/do.js`). Its `review` subcommand serves the review page for a Markdown file or a directory through a local review server, pushes changes of the files on disk to the page, and gives the review result to Claude. Its `reply` subcommand adds Claude's replies with block links. Its workflow subcommands (`init`, `plan`, `spike`, `status`, `restore`, `archive`, `tweak`, `hook`) are in [workflow.md](workflow.md). Domain concepts are in [OVERVIEW.md](OVERVIEW.md#3-domain-concepts).
 
 ## 2. Components
 

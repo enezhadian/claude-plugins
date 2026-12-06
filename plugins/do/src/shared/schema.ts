@@ -118,8 +118,8 @@ const BlockVersionSchema = z
   })
   .strict();
 
-/** Quick change record: a quick change made while the plan was `implemented` (workflow BR11). */
-export const QuickChangeSchema = z
+/** Tweak record: a tweak made while the plan was `implemented` (WF-35). */
+export const TweakSchema = z
   .object({ description: nonBlankText, createdAt: isoTimestamp })
   .strict();
 
@@ -163,10 +163,12 @@ export const CommentFileSchema = z
     statusChangedAt: isoTimestamp.nullable().optional(),
     /** Plan content when the plan became `implementing` (locked plan). */
     lockedMarkdown: z.string().nullable().optional(),
-    /** True after a pivot: the plan went from `implementing` back to `in-review`, and its code stays. Absent: false. */
+    /** True after a pivot: the plan went from `implementing` or `implemented` back to `in-review`, and its code stays. Absent: false. */
     implementationStarted: z.boolean().optional(),
-    /** Quick changes made while the plan was `implemented`, for its consolidation. Absent: none. */
-    quickChanges: z.array(QuickChangeSchema).optional(),
+    /** Tweaks made while the plan was `implemented`, for its consolidation. Kept after a pivot. Absent: none. */
+    tweaks: z.array(TweakSchema).optional(),
+    /** Deprecated: replaced by `tweaks`. The store moves the records at the next write. */
+    quickChanges: z.array(TweakSchema).optional(),
     /** Deprecated: replaced by `lockedMarkdown`. The store moves the value at the next write. */
     implementedMarkdown: z.string().nullable().optional(),
   })
@@ -195,7 +197,7 @@ export type BlockLink = z.infer<typeof BlockLinkSchema>;
 export type Snapshot = z.infer<typeof SnapshotSchema>;
 export type Thread = z.infer<typeof ThreadSchema>;
 export type CommentFile = z.infer<typeof CommentFileSchema>;
-export type QuickChange = z.infer<typeof QuickChangeSchema>;
+export type Tweak = z.infer<typeof TweakSchema>;
 
 // HTTP API request bodies (section 8).
 

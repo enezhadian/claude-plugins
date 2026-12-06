@@ -1,6 +1,6 @@
 {
   "name": "do",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "description": "Claude Code plugin to review plan Markdown files in the browser with comments.",

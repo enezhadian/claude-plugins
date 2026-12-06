@@ -149,6 +149,26 @@ describe("comment store", () => {
   });
 });
 
+describe("tweak records (STORE-16)", () => {
+  it("moves the records of quickChanges to tweaks at the next write", () => {
+    const plan = path.join(dir, "plans", "p.md");
+    fs.mkdirSync(path.dirname(plan));
+    fs.writeFileSync(plan, "# P\n");
+    const record = (description: string) => ({ description, createdAt: "2026-11-11T09:05:00.000Z" });
+    const filePath = commentFilePathFor(plan);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(
+      filePath,
+      JSON.stringify({ schemaVersion: 1, planFile: "plans/p.md", threads: [], tweaks: [record("a")], quickChanges: [record("b")] }),
+    );
+    ensureCommentFile(plan);
+    createThread(plan, anchor, "x");
+    const file = readCommentFile(filePath);
+    expect(file.tweaks).toEqual([record("a"), record("b")]);
+    expect(file.quickChanges).toBeUndefined();
+  });
+});
+
 describe("sent threads and delete", () => {
   it("marks threads as sent once, and keeps the first time", () => {
     const thread = createThread(planPath, anchor, "Fix this.");

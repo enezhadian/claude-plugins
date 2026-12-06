@@ -6,8 +6,8 @@
 
 1. Writes a plan for one change with Claude (`/do:plan`), relative to the docs. For a change that is easier to judge by trying it out (e.g. a user interface), first lets Claude build a spike and iterates on it in the chat (`/do:spike`).
 2. Reviews the plan, rendered in a web browser with its Mermaid diagrams and LaTeX math, and attaches comments to selected text (also deleted text), to one element of a Mermaid diagram, or to the whole review. Claude revises the plan, replies to each comment, and links each reply to the blocks of the file that belong to it.
-3. Approves the plan, lets Claude implement it (`/do:implement`), and then lets Claude consolidate the change into the docs (`/do:consolidate`). If the plan turns out wrong during the implementation, Claude pivots: it updates the plan for a new review and keeps the code. The final plan moves to `plans-archive/` as a record.
-4. Makes a small change with no plan file (`/do:quick`), and reviews the docs at any time (`/do:review-docs`).
+3. Approves the plan, lets Claude implement it (`/do:implement`), and then lets Claude consolidate the change into the docs (`/do:consolidate`). Before the consolidation, the user tests the result, and makes small fixes with Claude in the chat (`/do:tweak`). If the plan turns out wrong during the implementation, or the result shows that the plan was not good enough, Claude pivots (`/do:pivot`): it updates the plan for a new review and keeps the code. The final plan moves to `plans-archive/` as a record.
+4. Makes a small change with no plan file (`/do:tweak`), and reviews the docs at any time (`/do:review-docs`).
 
 Each slash command has a one-letter form, e.g. `/do:i` for `/do:implement` ([workflow.md](workflow.md), WF-36).
 
@@ -58,12 +58,12 @@ This is the full list of domain concepts of the plugin (WF-21).
 | Locked plan | This project (coined) | A plan with status `implementing` or `implemented`. Its content never changes ([workflow.md](workflow.md), WF-7). |
 | Approval state | This project (coined) | The status of a plan as the review page shows it, through the approve button: `approved`, or not approved for any other status ([review-page.md](review-page.md), PAGE-41). Docs files have no approval state. |
 | Approve button | This project (coined) | The button in the top bar of the review page that shows the approval state of the open plan and toggles it ([review-page.md](review-page.md), PAGE-40). |
-| Pivot | This project (coined) | The change of an `implementing` plan when Claude finds that the plan cannot be implemented as written: the plan goes back to `in-review`, the code stays, and the implementation continues after the next approval ([workflow.md](workflow.md), WF-28). |
-| Started implementation | This project (coined) | The state of a plan that was `implementing` and went back to `in-review` by a pivot (comment file field `implementationStarted`). Its code changes stay in the project. |
+| Pivot | This project (coined) | The change of an `implementing` or `implemented` plan when the plan cannot be implemented as written, or the result shows that the plan was not good enough. Claude starts it during `/do:implement`, or the user starts it with `/do:pivot`. The plan goes back to `in-review`, the code stays, and the implementation continues after the next approval ([workflow.md](workflow.md), WF-28, WF-45). |
+| Started implementation | This project (coined) | The state of a plan that was `implementing` or `implemented` and went back to `in-review` by a pivot (comment file field `implementationStarted`). Its code changes stay in the project. |
 | Spike | Standard (agile software development) | A quick, rough version of a feature, built to learn what the design should be before the plan is written ([workflow.md](workflow.md), WF-31, WF-32). |
-| Quick change | This project (coined) | A small change that the user and Claude agree on in the Claude Code chat, with no plan file and no browser review ([workflow.md](workflow.md), WF-33). |
-| Quick change marker | This project (coined) | A file in the data directory that exists while a quick change is in progress and a plan is `implemented`. It opens the consolidation gate for Claude's file edits (WF-34). |
-| Quick change record | This project (coined) | A short description of a quick change that was made while a plan was `implemented`, stored in the comment file of that plan for its consolidation (WF-35). |
+| Tweak | This project (coined) | A small change that the user and Claude agree on in the Claude Code chat, with no plan file and no browser review (`/do:tweak`). Also a small fix of an implemented plan before its consolidation ([workflow.md](workflow.md), WF-33). |
+| Tweak marker | This project (coined) | A file in the data directory that exists while a tweak is in progress and a plan is `implemented`. It opens the consolidation gate for Claude's file edits (WF-34). |
+| Tweak record | This project (coined) | A short description of a tweak that was made while a plan was `implemented`, stored in the comment file of that plan for its consolidation (WF-35). |
 | Default plan | This project (coined) | The plan that a slash command uses when it gets no plan path: the plan that was used most recently in the conversation (WF-37). |
 | Solution summary | This project (coined) | The first subsection of the goal section of a plan, before the constraints. It describes the solution in short, with a focus on its business logic (WF-24). |
 | Consolidation | This project (coined) | The step that updates the docs with one implemented plan, then archives that plan. |
@@ -75,7 +75,7 @@ This is the full list of domain concepts of the plugin (WF-21).
 | Review file | This project (coined) | A Markdown file that the user can comment on in a review: a file of the review target, or a linked file in `docs/` or `plans/`. A locked plan is never a review file. |
 | View-only file | This project (coined) | A file that the review page shows with no comments: a linked file that is not a review file, or a locked plan. |
 | Start file | This project (coined) | The file that the review page shows first. |
-| Data directory | This project (coined) | The directory `.do/` in the project directory. It holds all comment files and the quick change marker. Git ignores it. |
+| Data directory | This project (coined) | The directory `.do/` in the project directory. It holds all comment files and the tweak marker. Git ignores it. |
 | Comment file | This project (coined) | A JSON file directly in the data directory that holds the threads, the review snapshot and the status of one Markdown file. |
 | `.gitignore` | Git | A text file in which each line names files that Git does not track. |
 | Thread | Standard (review tools) | One anchor plus an ordered list of messages from the user and from Claude. |
@@ -133,14 +133,14 @@ flowchart LR
 ```mermaid
 flowchart TB
     subgraph Plugin["do plugin"]
-        CMDS["Slash commands and one-letter forms<br/>init, plan, spike, quick, review,<br/>review-docs, implement, consolidate"]
+        CMDS["Slash commands and one-letter forms<br/>init, plan, spike, tweak, review,<br/>review-docs, implement, pivot, consolidate"]
         SKILL["Rules skill"]
         HOOKS["Hooks<br/>PreToolUse, UserPromptSubmit"]
         subgraph CLI["do CLI (Node.js)"]
             RV["review subcommand"]
             RS["Review server<br/>(HTTP, 127.0.0.1)"]
             RP["reply subcommand"]
-            WF["Workflow subcommands<br/>init, new, status,<br/>restore, archive, quick, hook"]
+            WF["Workflow subcommands<br/>init, new, status,<br/>restore, archive, tweak, hook"]
             CS["Comment store module"]
         end
         WP["Review page<br/>(HTML + JS bundle)"]
@@ -166,7 +166,7 @@ flowchart TB
 
 | Component | Docs file |
 |---|---|
-| Workflow: plan lifecycle, pivot, spike, quick change, consolidation gate, workflow subcommands, hooks, rules skill, slash commands `/do:init`, `/do:plan`, `/do:spike`, `/do:quick`, `/do:implement`, `/do:consolidate`, one-letter forms | [workflow.md](workflow.md) |
+| Workflow: plan lifecycle, pivot, spike, tweak, consolidation gate, workflow subcommands, hooks, rules skill, slash commands `/do:init`, `/do:plan`, `/do:spike`, `/do:tweak`, `/do:implement`, `/do:pivot`, `/do:consolidate`, one-letter forms | [workflow.md](workflow.md) |
 | Review slash commands `/do:review`, `/do:review-docs` | [review-command.md](review-command.md) |
 | `do` CLI: `review` and `reply` subcommands, review server, HTTP API, review result | [cli.md](cli.md) |
 | Comment store module and comment file | [comment-store.md](comment-store.md) |

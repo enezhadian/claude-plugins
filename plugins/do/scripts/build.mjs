@@ -53,7 +53,8 @@ const SHORT_COMMANDS = {
   i: "implement",
   c: "consolidate",
   s: "spike",
-  q: "quick",
+  t: "tweak",
+  v: "pivot",
 };
 fs.mkdirSync(path.join(dist, "commands"));
 for (const [letter, name] of Object.entries(SHORT_COMMANDS)) {

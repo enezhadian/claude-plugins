@@ -1,6 +1,6 @@
 {
   "name": "do",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Plan, review, implement and consolidate changes with Markdown plans and docs. Review Markdown files in the browser with comments that Claude acts on.",
   "commands": [
     "./commands/",

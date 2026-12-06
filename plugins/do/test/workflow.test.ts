@@ -14,8 +14,8 @@ import {
   runInit,
   runPlan,
   runSpikeCheck,
-  runQuickEnd,
-  runQuickStart,
+  runTweakEnd,
+  runTweakStart,
   runRestore,
   runStatus,
   timestamp,
@@ -132,7 +132,7 @@ describe("status (BR1–BR3, BR6, BR7, BR11)", () => {
     expect(runStatus(dir, plan, "implemented").status).toBe("implemented");
     expect(readCommentFileOrEmpty(plan).lockedMarkdown).toBe("# Add login\n");
     expect(() => runStatus(dir, plan, "approved")).toThrow(/Only "implementing"/);
-    expect(() => runStatus(dir, plan, "in-review")).toThrow(/not implementing/);
+    expect(() => runStatus(dir, newPlan("other"), "in-review")).toThrow(/not implementing or implemented/);
   });
 
   it("workflow BR1–BR3: a pivot makes the plan in-review and unlocked, with implementationStarted until implemented", () => {
@@ -147,6 +147,20 @@ describe("status (BR1–BR3, BR6, BR7, BR11)", () => {
     expect(runStatus(dir, plan, "implementing")).toMatchObject({ status: "implementing", implementationStarted: true });
     expect(runStatus(dir, plan, "implemented")).toMatchObject({ status: "implemented", implementationStarted: false });
     expect(readCommentFileOrEmpty(plan).implementationStarted).toBeUndefined();
+  });
+
+  it("WF-28, WF-45: a pivot of an implemented plan keeps its tweak records; it is refused during a tweak", () => {
+    const plan = newPlan();
+    approve(plan);
+    implement(plan);
+    runTweakStart(dir);
+    expect(() => runStatus(dir, plan, "in-review")).toThrow(/tweak is in progress/);
+    runTweakEnd(dir, [path.relative(dir, plan)], "Fix.\n", at);
+    expect(runStatus(dir, plan, "in-review")).toMatchObject({ status: "in-review", implementationStarted: true });
+    const file = readCommentFileOrEmpty(plan);
+    expect(file.lockedMarkdown).toBeNull();
+    expect(file.tweaks).toEqual([{ description: "Fix.", createdAt: at.toISOString() }]);
+    expect(implementedPlans(dir)).toEqual([]); // The gate opens for this plan.
   });
 
   it("workflow BR4: a plan with implementationStarted blocks other plans from implementing", () => {
@@ -478,29 +492,29 @@ describe("spike (WF-31)", () => {
   });
 });
 
-describe("quick change (workflow BR11–BR13)", () => {
+describe("tweak (WF-34, WF-35, WF-47)", () => {
   const edit = (file: string) => ({ cwd: dir, tool_name: "Edit", tool_input: { file_path: file } });
-  const marker = () => path.join(dir, ".do", "quick-change.json");
+  const marker = () => path.join(dir, ".do", "tweak.json");
 
-  it("with no implemented plan, quick start creates no marker", () => {
-    expect(runQuickStart(dir)).toEqual({ marker: false, implementedPlans: [] });
+  it("with no implemented plan, tweak start creates no marker", () => {
+    expect(runTweakStart(dir)).toEqual({ marker: false, implementedPlans: [] });
     expect(fs.existsSync(marker())).toBe(false);
   });
 
-  it("the marker opens the gate; quick end records the change on the plan and deletes the marker", () => {
+  it("the marker opens the gate; tweak end records the change on the plan and deletes the marker", () => {
     const plan = newPlan();
     approve(plan);
     implement(plan);
     const src = path.join(dir, "src", "x.ts");
     expect(preToolUseBlock(edit(src), dir)).toMatch(/not consolidated/);
-    expect(runQuickStart(dir)).toEqual({ marker: true, implementedPlans: ["plans/202611110905-add-login.md"] });
-    expect(() => runQuickStart(dir)).toThrow(/in progress/);
+    expect(runTweakStart(dir)).toEqual({ marker: true, implementedPlans: ["plans/202611110905-add-login.md"] });
+    expect(() => runTweakStart(dir)).toThrow(/in progress/);
     expect(preToolUseBlock(edit(src), dir)).toBeNull();
     expect(preToolUseBlock(edit(plan), dir)).toMatch(/is locked/); // BR13: never a plan file.
-    expect(userPromptContext(dir)).toMatch(/quick change is in progress/);
-    expect(() => runQuickEnd(dir, [path.relative(dir, plan)], "  ")).toThrow(/description/);
-    runQuickEnd(dir, [path.relative(dir, plan)], "Button color is blue.\n", at);
-    expect(readCommentFileOrEmpty(plan).quickChanges).toEqual([
+    expect(userPromptContext(dir)).toMatch(/tweak is in progress/);
+    expect(() => runTweakEnd(dir, [path.relative(dir, plan)], "  ")).toThrow(/description/);
+    runTweakEnd(dir, [path.relative(dir, plan)], "Button color is blue.\n", at);
+    expect(readCommentFileOrEmpty(plan).tweaks).toEqual([
       { description: "Button color is blue.", createdAt: at.toISOString() },
     ]);
     expect(fs.existsSync(marker())).toBe(false);
@@ -508,15 +522,29 @@ describe("quick change (workflow BR11–BR13)", () => {
     expect(runStatus(dir, plan).status).toBe("implemented"); // The plan is unchanged.
   });
 
-  it("quick end --abort deletes the marker with no record; quick end needs an implemented plan", () => {
+  it("tweak end --abort deletes the marker with no record; tweak end needs an implemented plan", () => {
     const other = newPlan("other");
     const plan = newPlan();
     approve(plan);
     implement(plan);
-    runQuickStart(dir);
-    expect(() => runQuickEnd(dir, [path.relative(dir, other)], "x")).toThrow(/implemented plan/);
-    runQuickEnd(dir, ["--abort"], "");
+    runTweakStart(dir);
+    expect(() => runTweakEnd(dir, [path.relative(dir, other)], "x")).toThrow(/implemented plan/);
+    runTweakEnd(dir, ["--abort"], "");
     expect(fs.existsSync(marker())).toBe(false);
-    expect(readCommentFileOrEmpty(plan).quickChanges).toBeUndefined();
+    expect(readCommentFileOrEmpty(plan).tweaks).toBeUndefined();
+  });
+  it("WF-47: an old marker file counts as the tweak marker, and tweak end moves and deletes it", () => {
+    const plan = newPlan();
+    approve(plan);
+    implement(plan);
+    const old = path.join(dir, ".do", "quick-change.json");
+    fs.writeFileSync(old, "{}\n");
+    const src = path.join(dir, "src", "x.ts");
+    expect(preToolUseBlock(edit(src), dir)).toBeNull();
+    expect(() => runTweakStart(dir)).toThrow(/in progress/);
+    expect(fs.existsSync(old)).toBe(false);
+    expect(fs.existsSync(marker())).toBe(true);
+    runTweakEnd(dir, ["--abort"], "");
+    expect(fs.existsSync(marker())).toBe(false);
   });
 });
